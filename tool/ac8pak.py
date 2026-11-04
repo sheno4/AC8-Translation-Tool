@@ -317,7 +317,7 @@ def resolve_loader_config(exe_path, base_config=None):
     # Preserve the deployment identity so a pre-PAK installation can find its
     # existing backups and restore the original EXE during migration.
     result.setdefault("patch_id", "ac8-zh-text-25201480-v1")
-    result.update(patch_version="1.1", supported_exe_sha256=digest, runtime_verified=False)
+    result.update(patch_version="1.2", supported_exe_sha256=digest, runtime_verified=False)
     result.setdefault("exe_path", "Game/Binaries/Win64/AceCombat8.exe")
     result.setdefault("process_names", ["AceCombat8.exe", "start_protected_game.exe"])
     result["compatibility"] = dict(method="pak-loader-signatures-v1", entry_rva=entry_rva,

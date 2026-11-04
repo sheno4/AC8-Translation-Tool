@@ -43,9 +43,15 @@ def _json_read(path):
         raise ValueError(f'无法读取 JSON：{path}：{error}') from error
 
 
-def load_translation_document(path):
+def load_translation_document(path, migration_report=None):
     """Read either supported translation format and restore local metadata."""
     document = _json_read(path)
+    if (isinstance(document, dict) and document.get('schema') in (SCHEMA, 'ac8-ai-v1')
+            and 'source_revision' in document and document['source_revision'] != _sources()[3]):
+        from ac8migration import migrate_document
+        document, migrated = migrate_document(document)
+        if migration_report is not None and migrated:
+            migration_report.update(migrated)
     if isinstance(document, dict) and document.get('schema') == 'ac8-ai-v1':
         from ac8compact import expand_document
         return expand_document(document)
@@ -660,10 +666,14 @@ def check_translations(game_dir, input_path=None, allow_partial=False, report_pa
         report = dict(ok=version['ok'], action='check', game_check=version,
                       official_chinese_read=False, game_files_changed=False)
     else:
-        validation, _ = _validate_document(load_translation_document(input_path),
+        migration = {}
+        document = load_translation_document(input_path, migration_report=migration)
+        validation, _ = _validate_document(document,
                                            missing_policy=missing_policy, import_options=import_options)
         report = dict(**validation, action='check', game_check=version,
                       translation_file=str(Path(input_path).resolve()), game_files_changed=False)
+        if migration:
+            report['source_migration'] = migration
         if missing_policy == 'keep' and validation['missing_engine_slots']:
             report['ok'] = False
             report['missing_policy_errors'] = [
@@ -841,7 +851,8 @@ def _build_payload(payload_dir, entries, partial, document=None, selection_repor
 def stage_translations(game_dir, input_path, workspace, allow_partial=False, missing_policy=None,
                        import_options=None):
     missing_policy = _missing_policy(allow_partial, missing_policy, default='keep')
-    document = load_translation_document(input_path)
+    migration = {}
+    document = load_translation_document(input_path, migration_report=migration)
     validation, entries = _validate_document(document, missing_policy=missing_policy,
                                            import_options=import_options)
     version = check_game_version(game_dir)
@@ -856,6 +867,8 @@ def stage_translations(game_dir, input_path, workspace, allow_partial=False, mis
                              translation_file=str(Path(input_path).resolve()),
                              game_files_changed=False, game_installed=False,
                              report_path=str(report_path))
+        if migration:
+            failed_report['source_migration'] = migration
         _json_write(report_path, failed_report)
         descriptions = {
             'newlines mismatch': '换行数量或类型不一致',
@@ -919,6 +932,11 @@ def stage_translations(game_dir, input_path, workspace, allow_partial=False, mis
                       fallback_policy=('Original official Chinese at each slot' if missing_policy == 'keep' else
                                        'English source; Japanese only when English is absent'
                                        if missing_policy == 'en' else None))
+        if migration:
+            migration_path = workspace / 'source-migration-report.json'
+            _json_write(migration_path, migration)
+            report['source_migration'] = migration
+            report['source_migration_report_path'] = str(migration_path)
         report['official_chinese_read'] = bool(validation['official_chinese_read'] or
                                               selection_report['official_chinese_read'] or
                                               (preserved_report or {}).get('official_chinese_read', False))

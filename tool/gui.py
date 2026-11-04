@@ -222,6 +222,11 @@ class Window:
                     summary += '\n' + '\n'.join(result['game_check']['errors'])
                 if result.get('missing_policy_errors'):
                     summary += '\n' + '\n'.join(result['missing_policy_errors'])
+                if result.get('source_migration'):
+                    migrated = result['source_migration'].get('summary', {})
+                    summary += (f"\n旧译文已对应新版文本：沿用 {migrated.get('preserved_slots', 0):,} 个位置；"
+                                f"新增 {migrated.get('new_slots', 0)}、原文改动 "
+                                f"{migrated.get('changed_source_slots', 0)} 个位置默认保留新版官中。")
                 if result.get('format_issues'):
                     displayed = [{key: value for key, value in issue.items()
                                   if key in ('short_id', 'format_source', 'problems', 'variant_issues')}
@@ -289,6 +294,13 @@ class Window:
         def work():
             result = ac8tool.stage_translations(game, source, DEFAULT_WORK, missing_policy='keep',
                                                import_options=options)
+            if result.get('source_migration'):
+                migrated = result['source_migration'].get('summary', {})
+                self.messages.put(('progress', '旧译文已对应新版文本',
+                    f"沿用 {migrated.get('preserved_slots', 0):,} 个位置；"
+                    f"新增 {migrated.get('new_slots', 0)}、原文改动 "
+                    f"{migrated.get('changed_source_slots', 0)} 个位置保留新版官中。\n"
+                    + '迁移报告：' + result.get('source_migration_report_path', '')))
             counts = result.get('selection_counts', {})
             policy = result.get('selection_build', {}).get('excluded_policy', 'en')
             protected = result.get('import_protection', {}).get('protected_slots', 0)

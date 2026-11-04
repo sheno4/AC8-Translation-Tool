@@ -91,13 +91,13 @@ def _sparse_values(document, name, entries, allowed):
     return values
 
 
-def expand_document(document):
+def expand_document(document, engine=None):
     """Strictly restore a self-contained compact file using the current catalog.
 
     Rows may be reordered, but no ID, original source or required row may be
     changed. Translation null remains null; it is never an implicit merge.
     """
-    engine = _engine()
+    engine = _engine() if engine is None else engine
     if not isinstance(document, dict) or document.get('schema') != SCHEMA:
         raise ValueError('不是受支持的 AI 精简翻译文件。')
     if not _REQUIRED <= set(document) or set(document) - _REQUIRED - _OPTIONAL:

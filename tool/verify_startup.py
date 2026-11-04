@@ -23,6 +23,7 @@ def verify_bundle():
     import deployment_api
     import runtime_deployment
     import ac8pak
+    import ac8migration
     import gui
     import locres_codec
     ac8pak.load_runtime_loader()
@@ -40,16 +41,19 @@ def verify_bundle():
     if hashlib.sha256(rules.read_bytes()).hexdigest() != manifest['ac8categories.py']:
         raise ValueError('Classification source fingerprint mismatch')
     counts = ac8tool._counts(ac8tool._entries('game'))
-    if counts['game_unique'] != 46366 or counts['game_slots'] != 56141:
+    if counts['game_unique'] != 46375 or counts['game_slots'] != 56151:
         raise ValueError('Bundled Japanese/English catalog counts mismatch')
     _, _, version, _ = ac8tool._sources()
     hook = json.loads((root / 'data' / 'hook-config.json').read_text(encoding='utf-8'))
-    if hook['supported_exe_sha256'] != version['supported_exe_sha256']:
-        raise ValueError('Bundled version/hook mismatch')
+    # The legacy config retains undo metadata for old installations. The active
+    # PAK loader discovers and binds the current EXE during compatibility checks.
+    if hook['patch_id'] != gui.PATCH_ID:
+        raise ValueError('Bundled deployment identity mismatch')
     if ac8importoptions.DEFAULT_IMPORT_OPTIONS != dict(hud_labels=False, equipment_short=False):
         raise ValueError('Default display protection options mismatch')
     return dict(ok=True, bundled_files=len(manifest), counts=counts, frozen=frozen,
                 tool_version=gui.TOOL_VERSION, window_title=gui.APP_TITLE,
+                source_buildid=version['buildid'], legacy_translation_migration=True,
                 external_python_required=not frozen,
                 deployment_mode='pak_loader', disk_exe_patch_required=False,
                 tkinter_imported=True, window_created=False,

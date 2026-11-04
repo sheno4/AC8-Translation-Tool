@@ -1,0 +1,38 @@
+{
+  "schema": "ac8-translation-migrations-v1",
+  "migrations": [
+    {
+      "source_revision": "bec21d178453d4ad1a55a8964066bd28351038178484d01c1bfd5c7ab169c93b",
+      "target_revision": "3e3e30e14459e5cd39cd095b5f9ae3fdcc6ae702d3008dbab9624f1e280097a3",
+      "source_buildid": "25201480",
+      "target_buildid": "26002268",
+      "snapshot_directory": "snapshots/25201480",
+      "index_shifts": {
+        "CP": [
+          [
+            0,
+            43944,
+            0
+          ],
+          [
+            43944,
+            43985,
+            3
+          ],
+          [
+            43985,
+            46584,
+            10
+          ]
+        ],
+        "ON": [
+          [
+            0,
+            9557,
+            0
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -71,7 +71,7 @@ class PakBackendTests(unittest.TestCase):
         self.assertEqual(len(ac8pak.CONSTRUCTOR_BYTES), 64)
         config = self.resolve(image)
         self.assertEqual(config["patch_id"], "legacy")
-        self.assertEqual(config["patch_version"], "1.1")
+        self.assertEqual(config["patch_version"], "1.2")
         self.assertEqual(config["compatibility"]["method"], "pak-loader-signatures-v1")
         self.assertEqual(config["compatibility"]["entry_rva"], 0x1800)
         self.assertEqual(config["compatibility"]["pak_constructor_rva"], 0x1100)
