@@ -4,7 +4,7 @@
 
 **ACE COMBAT 8 · 简体中文重译**
 
-[**下载 1.1**](https://github.com/sheno4/AC8-Translation-Tool/releases/download/v1.1/AC8-1.1.zip)　·　[反馈问题](https://github.com/sheno4/AC8-Translation-Tool/issues)
+[**完整包 1.2**](https://github.com/sheno4/AC8-Translation-Tool/releases/download/v1.2/AC8-1.2.zip)　·　[独立工具](https://github.com/sheno4/AC8-Translation-Tool/releases/download/v1.2/AC8-1.2.exe)　·　[反馈问题](https://github.com/sheno4/AC8-Translation-Tool/issues)
 
 </div>
 
@@ -20,7 +20,7 @@
 
 ## 选择译文
 
-压缩包包含两份 **2026.10.21 校订译文**，任选一份导入。
+压缩包包含两份 **2026.11.04 校订译文**，任选一份导入。适配本次游戏更新，已补全新增设置及需要调整的译文。
 
 | 译文 | 翻译范围 |
 | :--- | :--- |
