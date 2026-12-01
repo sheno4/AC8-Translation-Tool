@@ -1,12 +1,13 @@
-"""Build the two-resource localization PAK and inspect its native loader inputs.
+"""Build localization PAKs from validated resource layouts.
 
 No game executable is loaded, executed, or modified. PAK generation only writes
-the requested output directory. The bundled repak executable and native loader
-are verified against their respective manifests before use.
+the requested output directory. The bundled repak executable is verified
+against its manifest before use.
 """
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import mmap
 import os
@@ -16,16 +17,16 @@ import stat
 import struct
 import subprocess
 import tempfile
-
-from ac8exehook import HookCompatibilityError, _PE
-
+import zlib
 
 RUNTIME_DIR = Path(__file__).resolve().parent / "data" / "runtime"
 PAK_ENTRIES = (
     "Live/Content/Localization/GameData/CP_M.dat",
     "Live/Content/Localization/GameData/ON_M.dat",
 )
-PAK_FILENAME = "pakchunk0-Windows_998_P.pak"
+PAK_FILENAME = "pakchunk0-Windows_AC8Chinese_P.pak"
+FIXED_TEMPLATE_ENTRIES = tuple(name.replace('_M.dat', '_Cmn.dat') for name in PAK_ENTRIES)
+FIXED_PAK_ENTRIES = (*PAK_ENTRIES, *FIXED_TEMPLATE_ENTRIES)
 ENTRY_BYTES = bytes.fromhex("488da42468ffffff4889842420000000")
 CONSTRUCTOR_BYTES = bytes.fromhex(
     "48895c241048896c241848897424205741544155415641574883ec30488d0500"
@@ -112,13 +113,13 @@ def _run_repak(executable, arguments):
     return result.stdout
 
 
-def _payload_files(root):
+def _payload_files(root, entries):
     root = _absolute_checked(root)
     if not root.is_dir():
         _fail("资源输入路径不是文件夹。")
-    expected_files = set(PAK_ENTRIES)
+    expected_files = set(entries)
     expected_dirs = {"/".join(entry.split("/")[:index])
-                     for entry in PAK_ENTRIES for index in range(1, len(entry.split("/")))}
+                     for entry in entries for index in range(1, len(entry.split("/")))}
     found = {}
 
     def visit(directory):
@@ -144,20 +145,107 @@ def _payload_files(root):
 
     visit(root)
     if set(found) != expected_files:
-        _fail("资源输入必须恰好包含 CP_M.dat 和 ON_M.dat，且使用原游戏目录结构。")
+        _fail("资源输入不完整，缺少：" + "、".join(sorted(expected_files - found.keys())))
     return root, found
 
 
-def build_pak(payload_dir, output_path):
-    """Pack exactly CP_M/ON_M, then compare every archived byte with its input.
+def _fixed_manifest(root, buildid, revision):
+    try:
+        manifest = json.loads(_regular_file(root / 'manifest.json').read_text('utf-8'))
+        if (manifest['schema'] != 'ac8-fixed-text-v1' or manifest['source_buildid'] != buildid
+                or manifest['source_revision'] != revision
+                or set(manifest['files']) != set(FIXED_TEMPLATE_ENTRIES)):
+            _fail('固定 PAK 模板与当前译文原文库不匹配。')
+        return manifest
+    except (OSError, KeyError, TypeError, UnicodeError, json.JSONDecodeError) as error:
+        raise PakBackendError('无法读取固定 PAK 模板清单。') from error
+
+
+def load_fixed_template(data_dir, buildid, revision):
+    """Return the fixed companions only after verifying their source snapshot."""
+    root = Path(data_dir) / 'fixed-text-snapshot'
+    manifest = _fixed_manifest(root, buildid, revision)
+    try:
+        contents = {}
+        for name in FIXED_TEMPLATE_ENTRIES:
+            raw = _regular_file(root / name).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != manifest['files'][name]:
+                _fail('固定模板文件校验失败：' + Path(name).name)
+            contents[name] = raw
+        return contents
+    except OSError as error:
+        raise PakBackendError('无法读取完整的固定 PAK 模板。') from error
+
+
+def read_fixed_pak(path, *, pools=None):
+    """Validate an exported PAK and return the exact bytes to be installed."""
+    import ac8tool
+    from ac8resourcecompat import (_directory_entries, _encoded_entry, _entry_payload,
+                                   _index_parts, _read_exact, _read_footer, MAX_RESOURCE_BYTES)
+
+    _, _, version, revision = ac8tool._sources()
+    manifest = _fixed_manifest(ac8tool.DATA_DIR / 'fixed-text-snapshot', version['buildid'], revision)
+    path = _regular_file(path)
+    try:
+        with path.open('rb') as source:
+            raw = source.read(MAX_RESOURCE_BYTES + 1)
+        if len(raw) > MAX_RESOURCE_BYTES:
+            _fail('汉化 PAK 超出支持的大小。')
+        stream = io.BytesIO(raw)
+        info = _read_footer(stream, path.name)
+        if info['encrypted']:
+            _fail('请使用本工具导出的四文件汉化 PAK。')
+        stream.seek(info['index_offset'])
+        index = _read_exact(stream, info['index_size'])
+        if hashlib.sha1(index).digest() != info['index_sha1']:
+            _fail('PAK 索引已损坏。')
+        parts = _index_parts(index)
+        if (parts['mount'] != '../../../' or parts['count'] != len(FIXED_PAK_ENTRIES)
+                or parts['directory_offset'] is None):
+            _fail('请选择含两个公共索引和两个简中 DAT 的汉化 PAK。')
+        stream.seek(parts['directory_offset'])
+        directory = _read_exact(stream, parts['directory_size'])
+        if hashlib.sha1(directory).digest() != parts['directory_sha1']:
+            _fail('PAK 文件目录已损坏。')
+        files = _directory_entries(directory, parts['mount'], set(FIXED_PAK_ENTRIES), expected_only=True)
+        if set(files) != set(FIXED_PAK_ENTRIES):
+            _fail('PAK 缺少公共索引或简中 DAT。')
+        for name, offset in files.items():
+            metadata = _encoded_entry(parts['encoded'], offset)
+            if metadata['method'] or metadata['encrypted']:
+                _fail('请使用本工具导出的四文件汉化 PAK。')
+            content, digest = _entry_payload(stream, metadata, info, None, None)
+            if hashlib.sha1(content).hexdigest() != digest:
+                _fail('PAK 内的资源已损坏：' + Path(name).name)
+            if name in FIXED_TEMPLATE_ENTRIES:
+                if hashlib.sha256(content).hexdigest() != manifest['files'][name]:
+                    _fail('公共索引与本工具的固定版本不匹配：' + Path(name).name)
+                continue
+            decoder = zlib.decompressobj()
+            plain = decoder.decompress(ac8tool._xor(content, 12), MAX_RESOURCE_BYTES + 1)
+            domain = Path(name).stem.split('_', 1)[0]
+            if (len(plain) > MAX_RESOURCE_BYTES or not decoder.eof or decoder.unused_data
+                    or not plain.endswith(b'\0') or plain.count(b'\0') != manifest['slots'][domain]):
+                _fail('简中 DAT 的文本数量或格式与公共索引不匹配：' + Path(name).name)
+            text = plain.decode('utf-8')
+            if pools is not None:
+                pools[domain] = text[:-1].split('\0')
+        return raw
+    except (OSError, UnicodeError, struct.error, zlib.error) as error:
+        raise PakBackendError('无法读取此汉化 PAK：' + str(error)) from error
+
+
+def build_pak(payload_dir, output_path, *, fixed_text=False):
+    """Pack the expected resources, then compare every archived byte with its input.
 
     The output parent must exist. A temporary PAK in that same directory is
     verified before atomic replacement, leaving a previous output intact on
     failure. No extraction or recursive deletion is used.
     """
     temporary = None
+    expected_entries = FIXED_PAK_ENTRIES if fixed_text else PAK_ENTRIES
     try:
-        payload, files = _payload_files(payload_dir)
+        payload, files = _payload_files(payload_dir, expected_entries)
         output = _absolute_checked(output_path, must_exist=False)
         if output == payload or payload in output.parents:
             _fail("PAK 输出必须位于资源输入文件夹之外。")
@@ -176,10 +264,10 @@ def build_pak(payload_dir, output_path):
         _regular_file(candidate)
         raw_list = _run_repak(executable, ["list", candidate]).decode("utf-8", "strict")
         entries = raw_list.splitlines()
-        if sorted(entries) != sorted(PAK_ENTRIES):
-            _fail("生成的 PAK 文件清单与两份翻译资源不一致，已停止。")
+        if sorted(entries) != sorted(expected_entries):
+            _fail("生成的 PAK 文件清单与预期文本资源不一致，已停止。")
         archived_hashes = {}
-        for name in PAK_ENTRIES:
+        for name in expected_entries:
             archived = _run_repak(executable, ["get", candidate, name])
             digest = hashlib.sha256(archived).hexdigest()
             if digest != source_hashes[name] or archived != files[name].read_bytes():
@@ -190,7 +278,7 @@ def build_pak(payload_dir, output_path):
         if output.exists():
             _regular_file(output)
         os.replace(candidate, output)
-        return dict(path=str(output), entries=list(PAK_ENTRIES), hashes=archived_hashes,
+        return dict(path=str(output), entries=list(expected_entries), hashes=archived_hashes,
                     sha256=hashlib.sha256(output.read_bytes()).hexdigest(), version="V11",
                     mount_point="../../../")
     except (OSError, UnicodeError) as error:
@@ -238,6 +326,8 @@ def _has_dinput_import(pe):
 
 def _has_legacy_redirect(pe):
     """Identify the paired old Z-suffix detour when no verified backup is used."""
+    from ac8exehook import HookCompatibilityError
+
     prefix = bytes.fromhex('4183fe0c75044183c60d664183c641e9')
     pattern = re.compile(re.escape(prefix))
     for section in pe.sections:
@@ -266,6 +356,8 @@ def resolve_loader_config(exe_path, base_config=None):
     The returned image hash binds this inspection to this deployment operation;
     it is not an allowlist of a fixed Steam build or an EXE patch instruction.
     """
+    from ac8exehook import HookCompatibilityError, _PE
+
     try:
         if base_config is None:
             base_config = json.loads((Path(__file__).resolve().parent / "data" / "hook-config.json").read_text("utf-8-sig"))

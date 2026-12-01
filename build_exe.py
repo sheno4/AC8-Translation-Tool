@@ -21,6 +21,11 @@ OUTPUT = ROOT / (NAME + '.exe')
 def main():
     if os.name != 'nt':
         raise RuntimeError('EXE 必须在 Windows 上构建。')
+    sys.path.insert(0, str(TOOL))
+    import ac8tool
+    from ac8pak import load_fixed_template
+    _, _, snapshot, revision = ac8tool._sources()
+    load_fixed_template(ac8tool.DATA_DIR, snapshot['buildid'], revision)
     subprocess.run([sys.executable, '-B', str(ROOT / 'scripts' / 'build_runtime_loader.py')],
                    cwd=ROOT, check=True)
     sys.path.insert(0, str(DEPS))

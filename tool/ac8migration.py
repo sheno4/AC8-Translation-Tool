@@ -108,14 +108,17 @@ def _mapped_index(row, ranges):
     matches = []
     for item in domain_ranges:
         if (not isinstance(item, list) or len(item) != 3
-                or any(type(value) is not int for value in item)
+                or type(item[0]) is not int or type(item[1]) is not int
+                or (item[2] is not None and type(item[2]) is not int)
                 or item[0] < 0 or item[1] <= item[0]):
             raise ValueError('迁移索引范围无效。')
         first, end, delta = item
         if first <= row['index'] < end:
-            matches.append(row['index'] + delta)
-    if len(matches) != 1 or matches[0] < 0:
+            matches.append(row['index'] + delta if delta is not None else None)
+    if len(matches) != 1 or (matches[0] is not None and matches[0] < 0):
         raise ValueError('旧文本槽没有唯一、有效的新位置。')
+    if matches[0] is None:
+        return None  # This known snapshot has no verified successor for the slot.
     return ('game', row['domain'], matches[0])
 
 
@@ -209,7 +212,7 @@ def migrate_document(document):
         original = old_slots[identity]
         source_entry = original['entry']
         if target not in new_rows:
-            if identity[0] == 'game':
+            if identity[0] == 'game' and target is not None:
                 raise ValueError('迁移后的文本槽不在新版字库中。')
             report['removed'].append(dict(old_slot=_slot_description(identity),
                 old_source=_source(row), old_translation=original['translation'],

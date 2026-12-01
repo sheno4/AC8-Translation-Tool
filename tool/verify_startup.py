@@ -41,9 +41,8 @@ def verify_bundle():
     if hashlib.sha256(rules.read_bytes()).hexdigest() != manifest['ac8categories.py']:
         raise ValueError('Classification source fingerprint mismatch')
     counts = ac8tool._counts(ac8tool._entries('game'))
-    if counts['game_unique'] != 46375 or counts['game_slots'] != 56151:
-        raise ValueError('Bundled Japanese/English catalog counts mismatch')
-    _, _, version, _ = ac8tool._sources()
+    _, _, version, revision = ac8tool._sources()
+    ac8pak.load_fixed_template(ac8tool.DATA_DIR, version['buildid'], revision)
     hook = json.loads((root / 'data' / 'hook-config.json').read_text(encoding='utf-8'))
     # The legacy config retains undo metadata for old installations. The active
     # PAK loader discovers and binds the current EXE during compatibility checks.

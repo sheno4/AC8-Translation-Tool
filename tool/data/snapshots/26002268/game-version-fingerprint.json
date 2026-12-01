@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "buildid": "26002268",
+  "game_name": "ACE COMBAT 8: WINGS OF THEVE",
+  "supported_exe_sha256": "3e47fd42858d1f2b81e59d7f57394a014c0eb6aaf4c02ee3da351b6a42936be2",
+  "exe_path": "Game/Binaries/Win64/AceCombat8.exe",
+  "pak_path": "Game/Content/Paks/pakchunk0-Windows.pak",
+  "pak_size": 10116334081,
+  "footer_bytes": 221,
+  "footer_sha256": "c5606d2f22cc87daf839aae40d9fa09e446f9aaa80e2fa0c3b4d1e05b2261b18",
+  "index_offset": 10111561716,
+  "index_size": 1926608,
+  "index_sha256": "5f726576f7a4099420308d1d885399aec38dbe4bab070b85caa7f637eecb2ae4",
+  "source_reads": [
+    "CP_A Japanese",
+    "CP_B English",
+    "ON_A Japanese",
+    "ON_B English",
+    "CP_Cmn IDs",
+    "ON_Cmn IDs"
+  ],
+  "official_chinese_read": true
+}

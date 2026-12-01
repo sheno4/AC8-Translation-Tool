@@ -1,7 +1,7 @@
 {
   "schema": "ac8-resource-compatibility-v1",
-  "source_snapshot_buildid": "26002268",
-  "snapshot_fingerprint": "b73f84e372fac7154ada790a187924dfc16ccae03763c063ef3a6f66f0b1994d",
+  "source_snapshot_buildid": "26581806",
+  "snapshot_fingerprint": "4e094eee48b1f4cf610108595014e79a3fe0196881bdb4452fd6fff5fd0caf27",
   "preferred_key_scan_file_offset": 463209803,
   "compatibility_rule": "all relevant opaque DAT bytes and Cmn ID/index resources must match; archive offsets, sizes and other files are not locked",
   "official_chinese_text_decoded": false,
@@ -9,43 +9,43 @@
   "resources": [
     {
       "path": "Live/Content/Localization/GameData/CP_Cmn.dat",
-      "size": 178361,
-      "payload_sha256": "9f5cd813f2986d980903a9cd91a98f54b41334ec58ea045ccf9c268ce4a28535"
+      "size": 180205,
+      "payload_sha256": "0fa9b18c4893c114aec44f3579662d1d9b8c4f05e49a40e24d8b9a2fc621a15e"
     },
     {
       "path": "Live/Content/Localization/GameData/CP_A.dat",
-      "size": 538395,
-      "payload_sha256": "7c5d1af698f57fcc0ffcb922922ae90b05f9e1b3e23366b4d2b9f62edb40e7d5"
+      "size": 541752,
+      "payload_sha256": "b509688a0b6f05642f67da0a247ad022015debf1dfed9fa057e6f5070eb350fa"
     },
     {
       "path": "Live/Content/Localization/GameData/CP_B.dat",
-      "size": 483074,
-      "payload_sha256": "6d95e30242309ad30534df8b529818e6377823144bbb4b07b6b7c4a3af57b857"
+      "size": 486074,
+      "payload_sha256": "1695ff2cee9e8048d396f2ae2901674298512bb341770cf383032b003ca03d28"
     },
     {
       "path": "Live/Content/Localization/GameData/CP_M.dat",
-      "size": 486567,
-      "payload_sha256": "537636a9774d3f174f31d12f317e5affffc5e0fa85bf0946ca9b5b3c8f117045"
+      "size": 489939,
+      "payload_sha256": "b797c4b25bd8e8dfe5e0e67c11a661d03b0a61f73eebeb3f9fd1178cc1d8b45c"
     },
     {
       "path": "Live/Content/Localization/GameData/ON_Cmn.dat",
-      "size": 50154,
-      "payload_sha256": "946e9648d11e9020588d06241541faa847ee1451bb3c84eea1ec8251e816d4e9"
+      "size": 50799,
+      "payload_sha256": "a805ae88d1078d393c17fcfcb90350691e087a44b0debf2f34af950817bec257"
     },
     {
       "path": "Live/Content/Localization/GameData/ON_A.dat",
-      "size": 91056,
-      "payload_sha256": "53c9edb022df3f876b54518611da743dcebfc8d9545aa8bf95de97b3cad4f496"
+      "size": 92657,
+      "payload_sha256": "256767da5b5bcccdc4b6c2450fa8a75f34433ec85652aa56af64049f857e9b11"
     },
     {
       "path": "Live/Content/Localization/GameData/ON_B.dat",
-      "size": 85022,
-      "payload_sha256": "7a95c9102fe9d54175108f974a70d03cd3a795fa1183754bb852cf66de5216ef"
+      "size": 86221,
+      "payload_sha256": "1b3bc5dfcd3a92d20d8c45d0f7a27718dfb555e114a03f870096b8f164da2a2e"
     },
     {
       "path": "Live/Content/Localization/GameData/ON_M.dat",
-      "size": 80749,
-      "payload_sha256": "323591b3d91727bb70d8d1281e45659036ee4d78e3f179f78ab546e6fcde6d3c"
+      "size": 82251,
+      "payload_sha256": "5f5835ae5455981963565c7f272e3ba76d49dc64bea93eaa6a1c7a404eebd953"
     }
   ]
 }

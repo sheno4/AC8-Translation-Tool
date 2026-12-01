@@ -271,22 +271,26 @@ def _key_candidates(exe_source, hint_offset=None):
 
 def _footer(path):
     with Path(path).open('rb') as stream:
-        stream.seek(0, 2)
-        size = stream.tell()
-        if size < 221:
-            _fail(f'{Path(path).name}: 不是支持的 PAK v11 格式。')
-        stream.seek(-221, 2)
-        footer = _read_exact(stream, 221)
-        magic, version = struct.unpack_from('<II', footer, 17)
-        if magic != 0x5a6f12e1 or version != 11 or footer[16] not in (0, 1):
-            _fail(f'{Path(path).name}: PAK 格式改变，需要适配新格式。')
-        offset, length = struct.unpack_from('<QQ', footer, 25)
-        if length > MAX_INDEX_BYTES or offset + length > size - 221:
-            _fail(f'{Path(path).name}: PAK 索引范围无效。')
-        methods = ['None'] + [footer[start:start + 32].split(b'\0', 1)[0].decode('ascii', errors='strict')
-                              for start in range(61, 221, 32)]
-        return dict(size=size, index_offset=offset, index_size=length,
-                    encrypted=bool(footer[16]), index_sha1=footer[41:61], methods=methods)
+        return _read_footer(stream, Path(path).name)
+
+
+def _read_footer(stream, name):
+    stream.seek(0, 2)
+    size = stream.tell()
+    if size < 221:
+        _fail(f'{name}: 不是支持的 PAK v11 格式。')
+    stream.seek(-221, 2)
+    footer = _read_exact(stream, 221)
+    magic, version = struct.unpack_from('<II', footer, 17)
+    if magic != 0x5a6f12e1 or version != 11 or footer[16] not in (0, 1):
+        _fail(f'{name}: PAK 格式改变，需要适配新格式。')
+    offset, length = struct.unpack_from('<QQ', footer, 25)
+    if length > MAX_INDEX_BYTES or offset + length > size - 221:
+        _fail(f'{name}: PAK 索引范围无效。')
+    methods = ['None'] + [footer[start:start + 32].split(b'\0', 1)[0].decode('ascii', errors='strict')
+                          for start in range(61, 221, 32)]
+    return dict(size=size, index_offset=offset, index_size=length,
+                encrypted=bool(footer[16]), index_sha1=footer[41:61], methods=methods)
 
 
 def _valid_mount_probe(plain):
@@ -333,7 +337,7 @@ def _normalize_path(path):
     return path.lstrip('/')
 
 
-def _directory_entries(plain, mount, wanted):
+def _directory_entries(plain, mount, wanted, *, expected_only=False):
     reader = _Reader(plain)
     count = reader.number('<I')
     if count > 1000000:
@@ -346,7 +350,10 @@ def _directory_entries(plain, mount, wanted):
             _fail('PAK 文件数量异常。')
         for _ in range(files):
             name, entry_offset = reader.string(), reader.number('<i')
-            path = _normalize_path(mount + directory.lstrip('/') + name)
+            relative = directory.lstrip('/') + name
+            path = relative if expected_only else _normalize_path(mount + relative)
+            if expected_only and path not in wanted:
+                _fail('PAK 包含预期之外的资源：' + relative)
             if path in wanted:
                 if path in found:
                     _fail(f'PAK 目录中有重复的本地化路径：{path}')
@@ -386,6 +393,9 @@ def _entry_payload(stream, metadata, info, key, aes):
     stream.seek(offset)
     header = _read_exact(stream, metadata['header_size'])
     stored_size, stored_plain_size, stored_method = struct.unpack_from('<QQI', header, 8)
+    # Repak leaves the compressed-size field zero for uncompressed entries.
+    if metadata['method'] == 0 and stored_size == 0:
+        stored_size = stored_plain_size
     if (stored_size, stored_plain_size, stored_method) != (compressed, size, metadata['method']):
         _fail('PAK 目录与资源条目头不一致。')
     header_sha1 = header[28:48].hex()

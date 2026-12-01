@@ -848,6 +848,102 @@ def _build_payload(payload_dir, entries, partial, document=None, selection_repor
     return files, pool_reports, engine_reports
 
 
+def _translation_format_error(validation):
+    missing_policy = validation['missing_policy']
+    missing_detail = (f"{validation['missing_unique']} 条未填写，" if missing_policy == 'error'
+                      else f"{validation['missing_unique']} 条未填写将使用"
+                           + ('英文补全；' if missing_policy == 'en' else '原官中；'))
+    descriptions = {
+        'newlines mismatch': '换行数量或类型不一致',
+        'control-character mismatch': '控制字符不一致',
+        'braces mismatch': '变量不一致',
+        'tags mismatch': '控制标签不一致',
+        'leading whitespace mismatch': '开头空白不一致',
+        'trailing whitespace mismatch': '结尾空白不一致',
+    }
+    details = []
+    for issue in validation['format_issues'][:10]:
+        problems = '；'.join(descriptions.get(problem, problem) for problem in issue['problems'])
+        details.append(f"#{issue['short_id']}（格式参照 {issue['format_source']}）：{problems}")
+        for variant in issue.get('variant_issues', []):
+            details.append(f"  译文数组第 {variant['variant_index'] + 1} 项："
+                           + '；'.join(descriptions.get(problem, problem)
+                                     for problem in variant['problems']))
+    summary = f"译文尚未通过检查：{missing_detail}{validation['format_issue_count']} 条格式错误。"
+    return '\n'.join([summary, *details])
+
+
+def export_pak(input_path, output_path, import_options=None):
+    """Package the selected game translations using the bundled text snapshot."""
+    from ac8importoptions import DEFAULT_IMPORT_OPTIONS
+    from ac8pak import build_pak, load_fixed_template
+
+    source = Path(input_path).expanduser()
+    output = Path(output_path).expanduser()
+    if output.suffix.lower() != '.pak':
+        raise ValueError('请选择以 .pak 结尾的文件名。')
+    if output.resolve() == source.resolve():
+        raise ValueError('PAK 导出不能覆盖翻译文件。')
+
+    migration = {}
+    document = load_translation_document(source, migration_report=migration)
+    if isinstance(document, dict) and document.get('scope') == 'all':
+        raise ValueError('PAK 导出仅支持游戏文本（game）范围。')
+    options = DEFAULT_IMPORT_OPTIONS if import_options is None else import_options
+    validation, entries = _validate_document(document, missing_policy='keep', import_options=options)
+    if not validation['ok']:
+        raise ValueError(_translation_format_error(validation) + '\n可点击“校验译文”查看完整报告。')
+
+    _, _, version, revision = _sources()
+    template = load_fixed_template(DATA_DIR, version['buildid'], revision)
+    with tempfile.TemporaryDirectory(prefix='ac8-pak-export-') as temporary:
+        payload = Path(temporary)
+        _build_payload(payload, entries, False, document=document,
+                       missing_policy='keep', import_options=options)
+        for name, raw in template.items():
+            (payload / name).write_bytes(raw)
+        result = build_pak(payload, output, fixed_text=True)
+    result.update(ok=True, source_buildid=version['buildid'])
+    if migration:
+        result['source_migration'] = migration['summary']
+    return result
+
+
+def export_pak_translations(input_path, output_path):
+    """Recover editable translations from a PAK for this fixed snapshot."""
+    from ac8compact import pack_document, write_document
+    from ac8pak import read_fixed_pak
+
+    output = Path(output_path).expanduser().resolve()
+    if output.suffix.lower() != '.json' or output.exists():
+        raise ValueError('请选择一个尚不存在的 .json 文件名。')
+    pools = {}
+    read_fixed_pak(input_path, pools=pools)
+    document = _document('game', include_official=True)
+    for number, entry in enumerate(document['entries'], 1):
+        count, indices = _official_variant_indices(entry)
+        values = [None] * count
+        for variant, original in zip(indices, entry['official_zh']):
+            text = pools[original['domain']][original['index']]
+            if text == original['text']:
+                continue
+            if values[variant] is not None and values[variant] != text:
+                raise ValueError(f'#{number} 的同一条目含不同译文，无法无损转换为 JSON。')
+            values[variant] = text
+        if all(value is None for value in values):
+            continue
+        for language in ('ja', 'en'):
+            template = entry[language]
+            if template is not None and all(value is None or not _format_errors(template, value) for value in values):
+                entry['format_source'] = language
+                break
+        else:
+            raise ValueError(f'#{number} 的原有译文格式无法还原为 JSON。')
+        entry['translation'] = values[0] if len(set(values)) == 1 else values
+    write_document(output, pack_document(document))
+    return dict(ok=True, translation_file=str(output))
+
+
 def stage_translations(game_dir, input_path, workspace, allow_partial=False, missing_policy=None,
                        import_options=None):
     missing_policy = _missing_policy(allow_partial, missing_policy, default='keep')
@@ -859,9 +955,6 @@ def stage_translations(game_dir, input_path, workspace, allow_partial=False, mis
     if not version['ok']:
         raise ValueError('；'.join(version['errors']))
     if not validation['ok']:
-        missing_detail = (f"{validation['missing_unique']} 条未填写，" if missing_policy == 'error'
-                          else f"{validation['missing_unique']} 条未填写将使用"
-                               + ('英文补全；' if missing_policy == 'en' else '原官中；'))
         report_path = _relative_path(workspace, 'check-report.json')
         failed_report = dict(**validation, action='import_check', game_check=version,
                              translation_file=str(Path(input_path).resolve()),
@@ -870,26 +963,7 @@ def stage_translations(game_dir, input_path, workspace, allow_partial=False, mis
         if migration:
             failed_report['source_migration'] = migration
         _json_write(report_path, failed_report)
-        descriptions = {
-            'newlines mismatch': '换行数量或类型不一致',
-            'control-character mismatch': '控制字符不一致',
-            'braces mismatch': '变量不一致',
-            'tags mismatch': '控制标签不一致',
-            'leading whitespace mismatch': '开头空白不一致',
-            'trailing whitespace mismatch': '结尾空白不一致',
-        }
-        details = []
-        for issue in validation['format_issues'][:10]:
-            problems = '；'.join(descriptions.get(problem, problem) for problem in issue['problems'])
-            details.append(f"#{issue['short_id']}（格式参照 {issue['format_source']}）：{problems}")
-            for variant in issue.get('variant_issues', []):
-                details.append(f"  译文数组第 {variant['variant_index'] + 1} 项："
-                               + '；'.join(descriptions.get(problem, problem)
-                                         for problem in variant['problems']))
-        detail_text = '\n' + '\n'.join(details) if details else ''
-        raise ValueError(f"译文尚未通过检查：{missing_detail}"
-                         f"{validation['format_issue_count']} 条格式错误。"
-                         f"{detail_text}\n完整报告：{report_path}")
+        raise ValueError(_translation_format_error(validation) + f'\n完整报告：{report_path}')
     preserved_game, preserved_report = None, None
     if missing_policy == 'keep' and validation['missing_engine_slots']:
         raise ValueError('引擎文本缺少原官中模板，不能保留未填位置；请仅导入 game 范围。')

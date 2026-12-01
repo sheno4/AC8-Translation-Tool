@@ -1,0 +1,13 @@
+{
+  "schema": "ac8-fixed-text-v1",
+  "source_buildid": "26581806",
+  "source_revision": "0f0d6c80a1eb90591d53d93b68c54543aea7f9ac8bf147019f1277d4c1fe28d0",
+  "slots": {
+    "CP": 46923,
+    "ON": 9771
+  },
+  "files": {
+    "Live/Content/Localization/GameData/CP_Cmn.dat": "0fa9b18c4893c114aec44f3579662d1d9b8c4f05e49a40e24d8b9a2fc621a15e",
+    "Live/Content/Localization/GameData/ON_Cmn.dat": "a805ae88d1078d393c17fcfcb90350691e087a44b0debf2f34af950817bec257"
+  }
+}
