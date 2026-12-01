@@ -16,6 +16,7 @@ if not VERSION_FILE.is_file():
     VERSION_FILE = ROOT.parent / 'VERSION'
 TOOL_VERSION = VERSION_FILE.read_text(encoding='utf-8-sig').strip()
 APP_TITLE = 'AC8翻译工具 v' + TOOL_VERSION
+IMPORT_BUTTON_LABEL = '导入游戏'
 import ac8tool
 import ac8compare
 import runtime_deployment as deployment
@@ -55,8 +56,8 @@ class Window:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title(APP_TITLE)
-        self.root.geometry('940x680')
-        self.root.minsize(900, 620)
+        self.root.geometry('940x740')
+        self.root.minsize(900, 660)
         self.messages = queue.Queue()
         self.busy = False
         game_directories = find_game_directories()
@@ -74,12 +75,21 @@ class Window:
         outer = ttk.Frame(self.root, padding=20)
         outer.pack(fill='both', expand=True)
         ttk.Label(outer, text=APP_TITLE, font=('Microsoft YaHei UI', 16)).pack(anchor='w')
-        ttk.Label(outer, text='ACE COMBAT 8 · 校验译文后导出 PAK 或直接替换', foreground='#666666').pack(anchor='w', pady=(8, 16))
+        ttk.Label(outer, text='ACE COMBAT 8 · 导出原文、制作汉化 PAK、导入游戏', foreground='#666666').pack(anchor='w', pady=(8, 16))
         self.path_row(outer, '游戏目录', self.game, self.browse_game)
         self.path_row(outer, '翻译文件', self.catalog, self.browse_catalog)
+        convert_button = tk.Button(
+            outer, text='JSON 转 PAK', command=self.export_pak,
+            font=('Microsoft YaHei UI', 22, 'bold'), pady=22, cursor='hand2',
+            background='#1d4ed8', foreground='#ffffff',
+            activebackground='#1e40af', activeforeground='#ffffff',
+            disabledforeground='#dbeafe', borderwidth=0, relief='flat',
+        )
+        convert_button.pack(fill='x', pady=(12, 8))
+        self.buttons = [convert_button]
         languages = ttk.Frame(outer)
         languages.pack(fill='x', pady=(8, 4))
-        ttk.Label(languages, text='导出原文').pack(side='left')
+        ttk.Label(languages, text='原版 JSON 语言').pack(side='left')
         ttk.Combobox(languages, textvariable=self.export_language, values=('日英', '日英中'),
                      state='readonly', width=9).pack(side='left', padx=(8, 24))
         ttk.Label(languages, text='对照显示').pack(side='left')
@@ -88,18 +98,17 @@ class Window:
         ttk.Label(languages, text='“中”为原官中；你的译文会单独显示。', foreground='#666666').pack(side='left')
         row = ttk.Frame(outer)
         row.pack(fill='x', pady=(12, 6))
-        self.buttons = []
-        for label, action in [('导出文本', self.export), ('校验译文', self.check),
-                              ('译文对照', self.compare), ('导出 PAK', self.export_pak),
-                              ('导入译文', self.install), ('撤回修改', self.restore)]:
+        for label, action in [('导出 JSON', self.export), ('校验译文', self.check),
+                              ('译文对照', self.compare),
+                              (IMPORT_BUTTON_LABEL, self.install), ('撤回修改', self.restore)]:
             button = ttk.Button(row, text=label, command=action)
             button.pack(side='left', padx=(0, 8))
             self.buttons.append(button)
-            if label == '导入译文':
+            if label == IMPORT_BUTTON_LABEL:
                 self.import_button = button
         options = ttk.Frame(outer)
         options.pack(fill='x', pady=(4, 10))
-        ttk.Label(options, text='每次按当前文件替换；null 使用各位置原官中。').pack(side='left')
+        ttk.Label(options, text='译文未填写的位置沿用快照官中。').pack(side='left')
         ttk.Button(options, text='使用说明', command=self.show_help).pack(side='right')
         protection = ttk.LabelFrame(outer, text='从 JSON 打包时是否替换这些文字', padding=(10, 6))
         protection.pack(fill='x', pady=(8, 6))
@@ -112,13 +121,15 @@ class Window:
             self.buttons.append(button)
         ttk.Label(protection, text='默认不勾选：恢复原标牌和简称。装备简称可能由 HUD、科技树、机库共用。').pack(anchor='w', pady=(5, 0))
         ttk.Label(protection, text='剧情、无线电、教程和装备说明照常翻译；JSON 中已有译文保留。').pack(anchor='w')
-        self.log = tk.Text(outer, wrap='word', height=12, font=('Microsoft YaHei UI', 10), state='disabled')
+        self.log = tk.Text(outer, wrap='word', height=9, font=('Microsoft YaHei UI', 10), state='disabled')
         self.log.pack(fill='both', expand=True, pady=(14, 6))
         self.progress = ttk.Progressbar(outer, mode='indeterminate')
         self.progress.pack(fill='x')
         self.write(('已自动找到游戏目录，可通过“选择”更换。' if game_directories else
                     '导入或撤回前请选择游戏目录。')
-                   + '\n选择译文 JSON 或现成汉化 PAK 后点“导入译文”。\n要修改译文，请选择或先导出 JSON，只填写最后一列。\n导入会备份游戏文件；“撤回修改”可恢复导入前的原文件。')
+                   + '\n“导出 JSON”读取内置原版快照。选中已有汉化 PAK 时，会一起导出它的译文。'
+                   + '\n“JSON 转 PAK”保存汉化包，可交给社区 Loader 使用。'
+                   + '\n“导入游戏”可选择 JSON 或 PAK。导入后可用“撤回修改”恢复。')
         self.root.after(100, self.poll)
         self.root.protocol('WM_DELETE_WINDOW', self.close)
 
@@ -160,10 +171,10 @@ class Window:
             source = self.catalog.get().strip()
             if not source:
                 hint = '译文 JSON 或汉化 PAK' if allow_pak else '译文 JSON'
-                messagebox.showinfo('翻译文件', f'请选择{hint}，或先导出文本。')
+                messagebox.showinfo('翻译文件', f'请选择{hint}，或先点“导出 JSON”。')
                 return False
             if not allow_pak and Path(source).suffix.lower() == '.pak':
-                messagebox.showinfo('翻译文件', '此操作需要译文 JSON。现成的汉化 PAK 可以直接导入。')
+                messagebox.showinfo('翻译文件', '此操作需要译文 JSON。选中汉化 PAK 后可点“导出 JSON”转换。')
                 return False
         return True
 
@@ -207,7 +218,7 @@ class Window:
             for button in self.buttons:
                 button.configure(state='normal')
             if name == '导入译文':
-                self.import_button.configure(text='导入译文')
+                self.import_button.configure(text=IMPORT_BUTTON_LABEL)
                 self.root.title(APP_TITLE + ' · ' + ('导入未完成' if kind == 'error' else '导入完成'))
             if kind == 'error':
                 self.write(name + '未完成：\n' + result)
@@ -246,6 +257,8 @@ class Window:
                 self.write(summary)
             elif name == '导入译文':
                 self.write('导入完成，可以启动游戏了。')
+            elif name == '导出 JSON':
+                self.write('原版文本 JSON 已导出。\n' + result['translation_file'])
             elif name == '导出 PAK':
                 self.write('PAK 导出完成。\n' + result['path'])
                 migration = result.get('source_migration')
@@ -272,7 +285,8 @@ class Window:
             return
         source = self.catalog.get().strip()
         from_pak = Path(source).suffix.lower() == '.pak'
-        title = '从汉化 PAK 导出译文（日英中）' if from_pak else '导出待翻译文本（' + self.export_language.get() + '）'
+        title = ('从汉化 PAK 导出 JSON（日英中）' if from_pak else
+                 '从原版快照导出 JSON（' + self.export_language.get() + '）')
         selected = filedialog.asksaveasfilename(title=title,
             defaultextension='.json', filetypes=[('翻译文件', '*.json')],
             **self.translation_dialog_options(save=True))
@@ -287,7 +301,7 @@ class Window:
         def work():
             return ac8tool.export_translations(game, DEFAULT_WORK, scope='game', output_path=selected,
                 include_official=include_official, include_classification=False, compact=True)
-        self.run('导出文本', work)
+        self.run('导出 JSON', work)
 
     def export_pak(self):
         if not self.paths_selected(require_game=False):
